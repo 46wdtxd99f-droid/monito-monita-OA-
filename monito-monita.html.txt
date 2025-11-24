@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="fil">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Monito/Monita — Reveal Link</title>
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#f7fafc;margin:0;padding:20px}
+    .card{max-width:720px;width:100%;background:white;border-radius:12px;padding:20px;box-shadow:0 6px 18px rgba(0,0,0,0.08)}
+    textarea, input{width:100%;padding:10px;border-radius:8px;border:1px solid #ddd;font-size:15px}
+    button{padding:10px 14px;border-radius:8px;border:0;background:#0ea5a4;color:white;font-weight:600;cursor:pointer}
+    .links{margin-top:12px}
+    .item{display:flex;gap:10px;align-items:center;margin-top:8px}
+    .hint{color:#555;font-size:14px;margin-top:8px}
+    pre{background:#f3f4f6;padding:10px;border-radius:8px;overflow:auto}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Monito / Monita — Generator ng Link</h2>
+    <p class="hint">I-paste ang listahan ng pangalan (isa kada linya). Pindutin ang <b>Generate links</b> para gumawa ng unique link para sa bawat participant. Kapag binuksan ng participant ang link, lalabas ang pangalan na mabubunot niya.</p>
+
+    <textarea id="names" rows="8" placeholder="Juan\nMaria\nPedro\nAna"></textarea>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button id="generate">Generate links</button>
+      <button id="download" style="background:#2563eb">Download CSV</button>
+    </div>
+
+    <div id="result" class="links"></div>
+
+    <hr style="margin:18px 0">
+    <h3>Para sa taong bibuksan ang link</h3>
+    <p class="hint">Kung binuksan mo ang page na may <code>#TOKEN</code> sa dulo ng URL, awtomatikong ipapakita ang pangalan.</p>
+    <div id="reveal"></div>
+  </div>
+
+<script>
+function shuffleDerangement(arr){
+  // returns a derangement (no element stays in same index) using simple retry
+  const n = arr.length;
+  if(n<=1) return null;
+  let indices = Array.from({length:n},(_,i)=>i);
+  let tries=0;
+  while(true){
+    // Fisher-Yates
+    for(let i=n-1;i>0;i--){
+      const j = Math.floor(Math.random()*(i+1));
+      [indices[i], indices[j]] = [indices[j], indices[i]];
+    }
+    let ok=true;
+    for(let i=0;i<n;i++) if(indices[i]===i) { ok=false; break; }
+    if(ok) return indices;
+    tries++;
+    if(tries>5000) return null;
+  }
+}
+
+function b64urlEncode(s){ return btoa(unescape(encodeURIComponent(s))).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_'); }
+function b64urlDecode(s){ s = s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='='; return decodeURIComponent(escape(atob(s))); }
+
+document.getElementById('generate').addEventListener('click',()=>{
+  const raw = document.getElementById('names').value.trim();
+  if(!raw){ alert('Maglagay ng pangalan muna.'); return; }
+  const names = raw.split('\n').map(x=>x.trim()).filter(x=>x);
+  if(names.length<2){ alert('Kailangan ng hindi bababa sa 2 participants.'); return; }
+  const der = shuffleDerangement(names);
+  if(!der){ alert('Hindi makagawa ng valid assignment. Subukang i-edit ang listahan.'); return; }
+  const current = location.href.split('#')[0];
+  const resultDiv = document.getElementById('result');
+  resultDiv.innerHTML='';
+  const rows = [['Participant','Link']];
+  names.forEach((name,i)=>{
+    const target = names[der[i]];
+    const token = b64urlEncode(target);
+    const link = current + '#' + token;
+    const item = document.createElement('div'); item.className='item';
+    const p = document.createElement('div'); p.style.flex='1'; p.textContent = name;
+    const a = document.createElement('input'); a.value = link; a.readOnly=true; a.onclick = ()=>{ a.select(); }
+    const cbtn = document.createElement('button'); cbtn.textContent='Copy'; cbtn.style.background='#059669'; cbtn.onclick=()=>{ navigator.clipboard.writeText(link).then(()=>cbtn.textContent='Copied'); setTimeout(()=>cbtn.textContent='Copy',1200); };
+    item.appendChild(p); item.appendChild(a); item.appendChild(cbtn);
+    resultDiv.appendChild(item);
+    rows.push([name,link]);
+  });
+  // prepare CSV for download
+  const csv = rows.map(r=> r.map(cell=>'"'+String(cell).replace(/"/g,'""')+'"').join(',')).join('\n');
+  const blob = new Blob([csv],{type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const dl = document.getElementById('download');
+  dl.onclick = ()=>{ const a=document.createElement('a'); a.href=url; a.download='monito_monita_links.csv'; a.click(); };
+});
+
+// reveal if there's a token in hash
+window.addEventListener('load',()=>{
+  const hash = location.hash.replace('#','');
+  const reveal = document.getElementById('reveal');
+  if(hash){
+    try{
+      const name = b64urlDecode(hash);
+      reveal.innerHTML = '<h2>🎁 Nabunot mo:</h2><pre>'+name+'</pre>';
+    }catch(e){
+      reveal.innerHTML = '<p style="color:#b91c1c">Invalid link/token.</p>';
+    }
+  }
+});
+</script>
+</body>
+</html>
